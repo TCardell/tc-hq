@@ -188,6 +188,26 @@
       "openMode": "ask"
     },
     {
+      "id": "tc-fit",
+      "name": {
+        "es": "TC/FIT",
+        "en": "TC/FIT"
+      },
+      "description": {
+        "es": "Diario de entrenamiento, actividad física y seguimiento del progreso personal",
+        "en": "Fitness journal for workouts, activity and personal progress tracking"
+      },
+      "icon": "chart",
+      "type": "page",
+      "url": "https://tc-fit.tchq.workers.dev/",
+      "desktop": false,
+      "menu": true,
+      "terminal": true,
+      "command": "tcfit",
+      "folder": "projects",
+      "openMode": "external"
+    },
+    {
       "id": "formulacion-com-projects",
       "name": {
         "es": "Formulacion.com",
@@ -246,6 +266,26 @@
       "command": "music",
       "folder": "tools",
       "openMode": "internal"
+    },
+    {
+      "id": "ascent-c1",
+      "name": {
+        "es": "Ascent C1",
+        "en": "Ascent C1"
+      },
+      "description": {
+        "es": "Preparación de Cambridge C1 Advanced: gramática, vocabulario y comprensión lectora",
+        "en": "Cambridge C1 Advanced preparation: grammar, vocabulary and reading"
+      },
+      "icon": "graduation",
+      "type": "page",
+      "url": "https://tcardell.github.io/ASCENT-C1/",
+      "desktop": false,
+      "menu": true,
+      "terminal": true,
+      "command": "ascent",
+      "folder": "languages",
+      "openMode": "external"
     },
     {
       "id": "formulation-1997",
@@ -459,6 +499,17 @@
       "desktop": true,
       "menu": true,
       "protected": true
+    },
+    {
+      "id": "languages",
+      "name": {
+        "es": "Idiomas",
+        "en": "Languages"
+      },
+      "parent": "education",
+      "icon": "books",
+      "desktop": false,
+      "menu": true
     },
     {
       "id": "chemistry",
