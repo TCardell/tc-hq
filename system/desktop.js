@@ -1,3 +1,4 @@
+import {calculate} from './math.js?v=175';
 import {lang,tr,icon,loadCatalog,getPreferences,localized,programTitle,formatTime,openSafeURL,getDisabledPrograms,folderPath,getFavoriteIds,toggleFavorite,openModeOf} from './core.js?v=175';
 import {VirtualFS} from './filesystem.js?v=175';
 import {createApp,makeTextViewer} from './apps.js?v=175';
@@ -41,8 +42,8 @@ const adminTools=[
 ];
 const childrenOf=id=>folders.filter(f=>(f.parent||null)===(id||null));
 const programsIn=id=>catalog.filter(p=>(p.folder||null)===(id||null)&&p.menu&&!getDisabledPrograms().has(p.id));
-function closeMenus(){menu.classList.remove('open');ctxMenu.classList.remove('open');menu.querySelectorAll('.start-submenu.open').forEach(x=>x.classList.remove('open'));start.setAttribute('aria-expanded','false')}
-function toggleMenu(){const next=!menu.classList.contains('open');closeMenus();if(next){menu.classList.add('open');start.setAttribute('aria-expanded','true')}}
+function closeMenus(){resetSearch();menu.classList.remove('open');ctxMenu.classList.remove('open');menu.querySelectorAll('.start-submenu.open').forEach(x=>x.classList.remove('open'));start.setAttribute('aria-expanded','false')}
+function toggleMenu(){const next=!menu.classList.contains('open');closeMenus();if(next){menu.classList.add('open');start.setAttribute('aria-expanded','true');if(!narrow())query.focus()}}
 start.addEventListener('click',e=>{e.stopPropagation();toggleMenu()});
 const taskbar=document.querySelector('.taskbar');taskbar.addEventListener('contextmenu',e=>{if(e.target.closest('button'))return;showContext(e,[
  [tr('Mostrar escritorio','Show desktop'),()=>{for(const w of windows.values())minimize(w.id)}],
@@ -145,7 +146,9 @@ function showProgramProperties(p){
 }
 function openText(title,txt){const id='viewer-'+(++seq);openWindow(id,title,'file',makeTextViewer(title,txt),{width:570,height:390})}
 function openFolder(folder){
- const path='/srv/programs/'+folderPath(folders,folder.id);
+ explorePath('/srv/programs/'+folderPath(folders,folder.id));
+}
+function explorePath(path){
  const explorer=catalog.find(p=>p.id==='explorer');if(!explorer)return;
  if(windows.has('app-explorer')){restore('app-explorer');window.dispatchEvent(new CustomEvent('tcos-explore',{detail:{path}}))}
  else openProgram(explorer,{path});
@@ -257,7 +260,106 @@ icons.addEventListener('drop',e=>{const key=e.dataTransfer?.getData('application
  if(!key||!shortcuts.valid(key))return;e.preventDefault();const slot=slotAt(e.clientX,e.clientY);
  if(shortcuts.has(key))shortcuts.move(key,slot??0);else shortcuts.add(key,slot);dragKey=null;
 });
+// Start search uses the same catalog and virtual paths as Explorer.
+const pane=el('div','search-pane'),bar=el('div','search-bar');
+const query=el('input'),hits=el('div','search-hits'),clear=el('button','','×');
+query.type='search';query.maxLength=140;query.autocomplete='off';
+query.placeholder=tr('Buscar en TC/OS','Search TC/OS');
+query.setAttribute('aria-label',query.placeholder);
+query.setAttribute('role','combobox');query.setAttribute('aria-controls','search-results');
+query.setAttribute('aria-autocomplete','list');
+hits.id='search-results';hits.setAttribute('role','listbox');
+clear.title=tr('Borrar búsqueda','Clear search');
+clear.onclick=()=>{resetSearch();query.focus()};
+bar.append(query,el('kbd','','Ctrl K'),clear);
+items.before(pane);pane.append(bar,hits,items);
+let selected=0;
+function resetSearch(){
+ query.value='';query.removeAttribute('aria-activedescendant');
+ query.setAttribute('aria-expanded','false');
+ hits.replaceChildren();pane.classList.remove('searching');
+}
+resetSearch();
+const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function selectHit(i){
+ const n=hits.children.length;
+ if(!n||!hits.firstChild.onclick)return;
+ hits.children[selected]?.setAttribute('aria-selected','false');
+ selected=(i+n)%n;
+ const row=hits.children[selected];
+ row.setAttribute('aria-selected','true');query.setAttribute('aria-activedescendant',row.id);
+ row.scrollIntoView({block:'nearest'});
+}
+function searchStart(){
+ const raw=query.value.trim(),q=fold(raw.replace(/^>\s*/,'')),words=q.split(/\s+/);
+ if(!query.value)return resetSearch();
+ pane.classList.add('searching');hits.replaceChildren();selected=0;
+ query.removeAttribute('aria-activedescendant');
+ const results=[],disabled=getDisabledPrograms();
+ function add(title,symbol,detail,keywords,run,command='',url){
+  const hay=fold([title,detail,keywords,command].join(' '));
+  if(raw.startsWith('>')&&!command)return;
+  if(!words.every(w=>hay.includes(w)))return;
+  const name=fold(title);
+  const score=name===q||command===q?0:name.startsWith(q)?1:name.includes(q)?2:3;
+  results.push({title,symbol,detail,run,score,url});
+ }
+ const names=x=>[x.name?.es,x.name?.en,x.id,x.description?.es,x.description?.en].join(' ');
+ for(const p of catalog){
+  if(disabled.has(p.id))continue;
+  const ancestors=folderPath(folders,p.folder).split("/").map(folderFor).filter(Boolean);
+  const folder=folderFor(p.folder);
+  add(programTitle(p),p.icon,localized(folder?.name)||tr('Programa','Program'),
+   names(p)+' '+ancestors.map(names).join(" "),()=>openProgram(p),p.command,p.url);
+ }
+ for(const path of fs.dirs){
+  const f=fs.folderAt.get(path);
+  add(f?localized(f.name):path.split('/').pop()||'/',f?.icon||'folder',
+   tr('Carpeta','Folder'),path+' '+(f?names(f):''),()=>explorePath(path));
+ }
+ for(const path of Object.keys(fs.files())){
+  if(fs.programAt.has(path))continue;
+  const name=path.split('/').pop();
+  add(name,'file',path.slice(0,-name.length),path,()=>openText(name,fs.read(path)));
+ }
+ add(tr('Consola completa','Full-screen console'),'terminal','TC/OS','terminal',()=>location.href='terminal.html?lang='+lang,'console');
+ add(tr('Reiniciar conexión','Reconnect TC-HQ'),'power','TC/OS','restart',()=>location.href='index.html?lang='+lang,'reboot');
+ if(/\d/.test(raw)&&/[+*/×÷%^()-]/.test(raw)){
+  try{
+   const value=String(calculate(raw));
+   results.push({title:'= '+value,symbol:'calculator',detail:raw,score:-1,run:()=>openText(raw,value)});
+  }catch{} // Incomplete expressions are normal while typing.
+ }
+ const seen=new Set();
+ for(const r of results.sort((a,b)=>a.score-b.score)){
+  if(r.url&&seen.has(r.url))continue;
+  if(r.url)seen.add(r.url);
+  const row=el('button','start-item');row.tabIndex=-1;row.id='hit-'+hits.children.length;
+  row.setAttribute('role','option');row.innerHTML=icon(r.symbol,23);
+  const label=el('span','',r.title);label.append(el('small','',r.detail));row.append(label);
+  row.onclick=()=>{closeMenus();r.run()};hits.append(row);
+ }
+ query.setAttribute('aria-expanded',String(!!results.length));
+ if(!results.length)hits.append(el('div','sys-section-title',tr('Sin resultados','No results')));
+ else selectHit(0);
+}
+query.oninput=searchStart;
+query.onkeydown=e=>{
+ if(e.isComposing)return;
+ if(e.key==='Escape'&&query.value)resetSearch();
+ else if(e.key==='Enter')hits.children[selected]?.click();
+ else if(e.key==='ArrowDown'||e.key==='ArrowUp')selectHit(selected+(e.key==='ArrowDown'?1:-1));
+ else return;
+ e.preventDefault();e.stopPropagation();
+};
+document.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.key.toLowerCase()!=='k')return;
+ e.preventDefault();
+ if(!menu.classList.contains('open'))toggleMenu();
+ query.focus();query.select();
+});
 function populateMenu(){
+ resetSearch();
  items.replaceChildren();
  const favs=[...getFavoriteIds()].map(id=>catalog.find(p=>p.id===id)).filter(p=>p&&!p.id.startsWith('admin-')&&!getDisabledPrograms().has(p.id));
  if(favs.length){items.append(el('div','sys-section-title',tr('★ FAVORITOS','★ FAVORITES')));for(const p of favs){const b=el('button','start-item');b.type='button';b.innerHTML=icon(p.icon,23);b.append(el('span','',programTitle(p)));b.onclick=()=>openProgram(p);b.addEventListener('contextmenu',e=>showProgramContext(e,p));items.append(b)}items.append(el('div','start-sep'))}
@@ -349,3 +451,4 @@ window.addEventListener('tcos-favorites-changed',populateMenu);
 // Inform user if the required JSON was not found instead of silently showing an empty desktop.
 if(!catalog.length){openText('TC/OS / programs.json',tr('No se ha podido cargar el catálogo programs.json.\nComprueba que se ha subido junto con home.html y que los directorios se conservan.','Unable to load programs.json.\nEnsure the file is uploaded alongside home.html and folders are preserved.'))}
 if(qs.has('app')){const p=catalog.find(x=>x.id===qs.get('app'));if(p)openProgram(p)}
+

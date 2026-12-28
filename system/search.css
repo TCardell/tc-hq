@@ -1,0 +1,19 @@
+.search-pane{flex:1;min-width:0;display:flex;flex-direction:column}
+.search-bar{display:flex;align-items:center;margin:7px 7px 0;padding:0 6px;background:#101014;border:1px inset #64646c;color:#eee;min-height:36px}
+.search-bar:focus-within{outline:1px solid #bc5962}
+.search-bar input{flex:1;min-width:0;color:inherit;background:transparent;border:0;outline:none;font:16px monospace}
+.search-bar input::-webkit-search-cancel-button{display:none}
+.search-bar kbd{font:11px monospace;color:#bbb}
+.search-bar button{color:inherit;background:none;border:0;font-size:22px;width:32px}
+.search-pane:not(.searching) :is(.search-hits,.search-bar button),.searching :is(.start-items,kbd){display:none}
+.search-hits{overflow:auto;padding:6px;max-height:52dvh}
+.search-hits span{min-width:0;overflow-wrap:anywhere}
+.search-hits small{display:block;opacity:.8;font-size:12px}
+.search-hits .start-item[aria-selected=true]{background:#922c38;color:white}
+@media(max-width:700px){
+ .search-bar kbd{display:none}
+ .search-pane .start-items{overflow:auto}
+ .start-menu.open{max-height:calc(100dvh - 55px)}
+}
+.start-menu .start-side{min-height:0;overflow:hidden}
+.search-pane .search-hits{min-height:0}
